@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тест API</title>
+    <style>
+        body { font-family: sans-serif; max-width: 400px; margin: 20px auto; padding: 20px; background: #0b0e14; color: #e0e0e0; }
+        .btn { width: 100%; padding: 14px; margin: 6px 0; border: 0; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer; }
+        .btn-test { background: #f7931a; color: #000; }
+        .btn-proxy { background: #3498db; color: #fff; }
+        .result { background: #1a1f2a; padding: 12px; border-radius: 8px; margin: 8px 0; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+        .green { color: #2ecc71; }
+        .red { color: #e74c3c; }
+        .yellow { color: #f1c40f; }
+        .card { background: #1a1f2a; border: 1px solid #2a3140; border-radius: 12px; padding: 12px; margin: 8px 0; }
+    </style>
+</head>
+<body>
+    <h1>🔍 Тест API</h1>
+    <p style="color:#888;font-size:14px;">Проверка API-Football и прокси</p>
+
+    <div class="card">
+        <button class="btn btn-proxy" onclick="testProxy()">🌐 Проверить прокси</button>
+        <button class="btn btn-test" onclick="testAPI()">⚽ Проверить API (Real Madrid)</button>
+        <button class="btn btn-test" onclick="testH2H()">📊 Проверить H2H (Real Madrid vs Barcelona)</button>
+    </div>
+
+    <div id="output" class="result">⏳ Нажмите кнопку для проверки...</div>
+
+    <script>
+        const API_KEY = '1c22a77c7f8cc59cfec587b2c8daffd5';
+        const PROXY = 'https://oz-proxy-clean.onrender.com/api';
+
+        function log(msg, color = 'yellow') {
+            const el = document.getElementById('output');
+            el.innerHTML = `<span class="${color}">${msg}</span>`;
+        }
+
+        function logFull(data) {
+            const el = document.getElementById('output');
+            el.innerHTML = `<pre style="margin:0;font-size:12px;">${JSON.stringify(data, null, 2)}</pre>`;
+        }
+
+        // 1. Проверка прокси
+        async function testProxy() {
+            log('⏳ Проверка прокси...', 'yellow');
+            try {
+                const resp = await fetch(`${PROXY}/health`);
+                const data = await resp.json();
+                log('✅ Прокси работает!', 'green');
+                logFull(data);
+            } catch (e) {
+                log('❌ Ошибка прокси: ' + e.message, 'red');
+            }
+        }
+
+        // 2. Проверка API (поиск команды)
+        async function testAPI() {
+            log('⏳ Поиск Real Madrid...', 'yellow');
+            try {
+                const resp = await fetch(
+                    `https://v3.football.api-sports.io/teams?search=Real%20Madrid`,
+                    { headers: { 'x-apisports-key': API_KEY } }
+                );
+                const data = await resp.json();
+                
+                if (data.errors) {
+                    log('❌ Ошибка API: ' + JSON.stringify(data.errors), 'red');
+                    logFull(data);
+                } else if (data.response && data.response.length > 0) {
+                    const team = data.response[0].team;
+                    log(`✅ Найдена команда: ${team.name} (ID: ${team.id})`, 'green');
+                    logFull(team);
+                } else {
+                    log('❌ Команда не найдена', 'red');
+                    logFull(data);
+                }
+            } catch (e) {
+                log('❌ Ошибка: ' + e.message, 'red');
+            }
+        }
+
+        // 3. Проверка H2H (Real Madrid vs Barcelona)
+        async function testH2H() {
+            log('⏳ Поиск H2H Real Madrid vs Barcelona...', 'yellow');
+            try {
+                // Сначала находим ID команд
+                const resp1 = await fetch(
+                    `https://v3.football.api-sports.io/teams?search=Real%20Madrid`,
+                    { headers: { 'x-apisports-key': API_KEY } }
+                );
+                const data1 = await resp1.json();
+                if (!data1.response || data1.response.length === 0) {
+                    log('❌ Real Madrid не найден', 'red');
+                    return;
+                }
+                const homeId = data1.response[0].team.id;
+
+                const resp2 = await fetch(
+                    `https://v3.football.api-sports.io/teams?search=Barcelona`,
+                    { headers: { 'x-apisports-key': API_KEY } }
+                );
+                const data2 = await resp2.json();
+                if (!data2.response || data2.response.length === 0) {
+                    log('❌ Barcelona не найдена', 'red');
+                    return;
+                }
+                const awayId = data2.response[0].team.id;
+
+                log(`⏳ ID: Real Madrid=${homeId}, Barcelona=${awayId}`, 'yellow');
+
+                // Запрос H2H
+                const resp3 = await fetch(
+                    `https://v3.football.api-sports.io/fixtures/headtohead?h2h=${homeId}-${awayId}&last=5`,
+                    { headers: { 'x-apisports-key': API_KEY } }
+                );
+                const data3 = await resp3.json();
+
+                if (data3.errors) {
+                    log('❌ Ошибка H2H: ' + JSON.stringify(data3.errors), 'red');
+                    logFull(data3);
+                } else if (data3.response && data3.response.length > 0) {
+                    const matches = data3.response.map(m => 
+                        `${m.teams.home.name} ${m.goals.home}:${m.goals.away} ${m.teams.away.name}`
+                    );
+                    log(`✅ Найдено ${data3.response.length} матчей:`, 'green');
+                    logFull(matches.join('\n'));
+                } else {
+                    log('❌ Нет очных встреч', 'red');
+                    logFull(data3);
+                }
+            } catch (e) {
+                log('❌ Ошибка: ' + e.message, 'red');
+            }
+        }
+
+        // Автоматическая проверка при загрузке
+        window.onload = function() {
+            log('📱 Нажмите кнопку для проверки\n\nПрокси: ' + PROXY + '\nAPI ключ: ' + API_KEY, 'yellow');
+        };
+    </script>
+</body>
+</html>
